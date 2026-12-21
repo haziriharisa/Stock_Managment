@@ -1,0 +1,29 @@
+# Mjedis testimi i izoluar; nuk e prek bazën demo. Kredencialet vlejnë vetëm për këtë bazë të përkohshme.
+name: stockflow-test
+x-env: &env
+  POSTGRES_HOST: postgres
+  POSTGRES_DB: stock_test
+  POSTGRES_USER: test_owner
+  POSTGRES_PASSWORD: test-only
+  APP_DB_USER: test_app
+  APP_DB_PASSWORD: test-only-app
+  JWT_SECRET: test-only-secret-test-only-secret-000
+  REDIS_URL: redis://redis:6379/0
+services:
+  postgres:
+    image: postgres:16.8-alpine
+    environment: {POSTGRES_DB: stock_test, POSTGRES_USER: test_owner, POSTGRES_PASSWORD: test-only}
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U test_owner -d stock_test"], interval: 1s, retries: 30}
+  redis:
+    image: redis:7.4-alpine
+  backend-tests:
+    build: {context: backend, target: test}
+    environment: *env
+    volumes: ["./backend:/srv:ro"]   # ndryshimet në kod testohen pa rindërtuar imazhin
+    command: ["sh", "-c", "ruff check --no-cache app tests && pytest -v -p no:cacheprovider"]
+    depends_on: {postgres: {condition: service_healthy}, redis: {condition: service_started}}
+  worker-tests:
+    build: {context: worker, target: test}
+    volumes: ["./worker:/srv:ro"]
+    command: ["sh", "-c", "ruff check --no-cache worker tests && pytest -v -p no:cacheprovider"]
